@@ -71,7 +71,7 @@ def calcular_final(estado):
         str: texto do final alcançado.
     """
     if estado["dependencia"] >= 4 or estado["nota"] < 50:
-        return "Final ruim: dependência demais da IA."
+        return "Final ruim: você copiou sem conferir e não aprendeu."
     if estado["dependencia"] >= 2:
         return "Final intermediário: formou, mas com dificuldades."
     return "Final bom: formou com aprendizado de verdade!"
