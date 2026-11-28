@@ -13,6 +13,7 @@ from src.config import (
     CINZA,
 )
 
+from src.animacao import QUADROS_ESTUDANTE, escolher_indice
 from src.funcoes import (
     limitar_valor,
     verificar_colisao,
@@ -26,6 +27,7 @@ from src.recorde import (
     ler_recorde,
     salvar_recorde,
 )
+from src.texto import quebrar_texto
 
 BRANCO = (255, 255, 255)
 PRETO = (0, 0, 0)
@@ -49,6 +51,9 @@ LIVROS_INICIAIS = 3
 LIVROS_POR_ESCOLHA = 2
 DURACAO_DESTAQUE = 0.35
 
+# Tamanho da estudante: o mesmo multiplicador para todos os quadros (mantém a proporção)
+ESCALA_ESTUDANTE = 1.15
+
 
 def desenhar_texto(tela, fonte, texto, x, y, cor=BRANCO):
     """Escreve um texto na tela, com o canto superior esquerdo em (x, y)."""
@@ -68,12 +73,13 @@ def carregar_som_opcional(nome):
     return None
 
 
-def carregar_imagem(nome, altura):
-    """Carrega uma imagem de assets/imagens e ajusta para a altura pedida.
+def carregar_imagem(nome, altura=None, escala=1.0):
+    """Carrega uma imagem de assets/imagens e ajusta o tamanho.
 
     Args:
-        nome (str): nome do arquivo, por exemplo "estudante.png".
+        nome (str): caminho dentro de assets/imagens, por exemplo "robo.png".
         altura (int): altura final em pixels (a largura mantém a proporção).
+        escala (float): multiplicador do tamanho original, usado se altura não for dada.
 
     Returns:
         pygame.Surface: imagem pronta para desenhar, com transparência quando houver.
@@ -84,8 +90,10 @@ def carregar_imagem(nome, altura):
         imagem = superficie.convert_alpha()
     else:
         imagem = superficie.convert()
-    largura = round(imagem.get_width() * altura / imagem.get_height())
-    return pygame.transform.smoothscale(imagem, (largura, altura))
+    if altura is not None:
+        escala = altura / imagem.get_height()
+    tamanho = (round(imagem.get_width() * escala), round(imagem.get_height() * escala))
+    return pygame.transform.smoothscale(imagem, tamanho)
 
 
 def carregar_imagem_opcional(nome, altura):
@@ -110,14 +118,55 @@ def carregar_cenario(largura, altura):
     return None
 
 
-def carregar_quadros(nomes, altura, fallback):
-    """Carrega uma lista de quadros de animação; usa fallback se faltar algum."""
-    quadros = []
-    for nome in nomes:
-        caminho = os.path.join(PASTA_IMAGENS, nome)
-        if os.path.exists(caminho):
-            quadros.append(carregar_imagem(nome, altura))
-    return quadros if quadros else [fallback]
+def achar_imagem(nome):
+    """Procura uma imagem em assets/imagens e em assets/imagens/estudante.
+
+    Returns:
+        str | None: caminho relativo a assets/imagens, ou None se não existir.
+    """
+    for pasta in ("", "estudante"):
+        relativo = os.path.join(pasta, nome)
+        if os.path.exists(os.path.join(PASTA_IMAGENS, relativo)):
+            return relativo
+    return None
+
+
+def criar_estudante_fallback(altura=100):
+    """Cria um boneco simples caso as imagens da estudante não estejam na pasta."""
+    superficie = pygame.Surface((altura * 3 // 5, altura), pygame.SRCALPHA)
+    centro = superficie.get_width() // 2
+    pygame.draw.circle(superficie, (230, 190, 150), (centro, altura // 5), altura // 5)
+    pygame.draw.rect(superficie, (34, 139, 34), (centro - 16, altura * 2 // 5, 32, altura * 3 // 5))
+    return superficie
+
+
+def carregar_estudante(fallback, escala=ESCALA_ESTUDANTE):
+    """Carrega os quadros da estudante, organizados por direção.
+
+    Os arquivos (baixo_0.png, cima_0.png, lado_0.png...) podem estar em
+    assets/imagens ou em assets/imagens/estudante. Os quadros de lado estão
+    virados para a esquerda; os da direita são o espelho deles.
+
+    Args:
+        fallback (pygame.Surface): imagem usada se faltar algum arquivo.
+        escala (float): multiplicador de tamanho, igual para todos os quadros.
+
+    Returns:
+        dict: {"baixo": [...], "cima": [...], "esquerda": [...], "direita": [...]}
+    """
+    quadros = {}
+    for direcao, quantidade in QUADROS_ESTUDANTE.items():
+        lista = []
+        for i in range(quantidade):
+            relativo = achar_imagem(f"{direcao}_{i}.png")
+            if relativo is not None:
+                lista.append(carregar_imagem(relativo, escala=escala))
+        quadros[direcao] = lista if lista else [fallback]
+    quadros["esquerda"] = quadros.pop("lado")
+    quadros["direita"] = [
+        pygame.transform.flip(quadro, True, False) for quadro in quadros["esquerda"]
+    ]
+    return quadros
 
 
 def criar_livro_fallback(tamanho=36):
@@ -180,40 +229,26 @@ def executar_jogo():
     cenario = carregar_cenario(LARGURA_TELA, ALTURA_TELA)
 
     # Faixas semi-transparentes para manter o texto legível sobre o cenário
-    barra_topo = pygame.Surface((LARGURA_TELA, 82), pygame.SRCALPHA)
+    barra_topo = pygame.Surface((LARGURA_TELA, 100), pygame.SRCALPHA)
     barra_topo.fill((0, 0, 0, 175))
 
     barra_rodape = pygame.Surface((LARGURA_TELA, 38), pygame.SRCALPHA)
     barra_rodape.fill((0, 0, 0, 175))
 
-    # Imagens do jogo: a estudante (parada + animação), o robô da IA e o livro
-    player_image = carregar_imagem("estudante.png", 100)
+    # Imagens do jogo: a estudante (quadros por direção), o robô da IA e o livro
+    estudante_fallback = (
+        carregar_imagem_opcional("estudante.png", 100) or criar_estudante_fallback(100)
+    )
+    quadros = carregar_estudante(estudante_fallback)
     gem_image = carregar_imagem("robo.png", 90)
     livro_image = carregar_imagem_opcional("livro.png", 38) or criar_livro_fallback(38)
-
-    quadros_baixo = carregar_quadros(
-        ["baixo_0.png", "baixo_1.png", "baixo_2.png"], 100, player_image
-    )
-    quadros_cima = carregar_quadros(
-        ["cima_0.png", "cima_1.png"], 100, player_image
-    )
-    quadros_lado_dir = carregar_quadros(
-        ["lado_0.png", "lado_1.png", "lado_2.png", "lado_3.png"], 100, player_image
-    )
-    quadros_lado_esq = [
-        pygame.transform.flip(quadro, True, False) for quadro in quadros_lado_dir
-    ]
 
     # Posição no chão da sala de aula e limite superior da área caminhável
     chao_y = ALTURA_TELA - 165
     min_y_cenario = int(ALTURA_TELA * 0.45)
     max_y_livros = ALTURA_TELA - 45
 
-    jogador = {
-        "imagem": player_image,
-        "imagem_esq": pygame.transform.flip(player_image, True, False),
-        "rect": player_image.get_rect(topleft=(100, chao_y)),
-    }
+    jogador = {"rect": quadros["baixo"][0].get_rect(topleft=(100, chao_y))}
     gema = {
         "imagem": gem_image,
         "rect": gem_image.get_rect(
@@ -234,8 +269,6 @@ def executar_jogo():
 
     direcao = "baixo"       # "baixo", "cima", "esquerda" ou "direita"
     movendo = False
-    tempo_anim = 0.0
-    indice_quadro = 0
 
     velocidade = 5
 
@@ -309,7 +342,6 @@ def executar_jogo():
                     jogador["rect"].topleft = (100, chao_y)
                     direcao = "baixo"
                     movendo = False
-                    indice_quadro = 0
                     gema["rect"].x = int(LARGURA_TELA * ESCOLHAS[0]["x_rel"])
                     livros = gerar_livros(
                         LIVROS_INICIAIS,
@@ -389,16 +421,6 @@ def executar_jogo():
                         f"+{PONTOS_POR_LIVRO} pts"
                     )
 
-        # Atualiza o quadro de animação quando está andando
-        if movendo:
-            tempo_anim += dt
-            if tempo_anim >= 0.14:
-                tempo_anim = 0.0
-                indice_quadro += 1
-        else:
-            tempo_anim = 0.0
-            indice_quadro = 0
-
         pygame.display.set_caption(
             f"{TITULO_JOGO} | Nota: {estado['nota']} | Conhecimento: {estado['conhecimento']}"
         )
@@ -435,21 +457,15 @@ def executar_jogo():
             raio = int(42 + (1.0 - tempo_destaque / DURACAO_DESTAQUE) * 18)
             pygame.draw.circle(tela, cor_destaque, jogador["rect"].center, raio, 3)
 
-        if direcao == "cima":
-            lista_quadros = quadros_cima
-        elif direcao == "direita":
-            lista_quadros = quadros_lado_dir
-        elif direcao == "esquerda":
-            lista_quadros = quadros_lado_esq
-        else:
-            lista_quadros = quadros_baixo
-
-        if movendo:
-            imagem_jogador = lista_quadros[indice_quadro % len(lista_quadros)]
-        else:
-            imagem_jogador = lista_quadros[0]
-
-        tela.blit(imagem_jogador, jogador["rect"])
+        # Quadro da estudante: parada usa o primeiro, andando percorre o ciclo.
+        # Os quadros têm tamanhos um pouco diferentes, então ficam alinhados pelos pés.
+        n_quadro = escolher_indice(direcao, movendo, pygame.time.get_ticks())
+        lista_quadros = quadros[direcao]
+        quadro = lista_quadros[n_quadro % len(lista_quadros)]
+        tela.blit(quadro, (
+            jogador["rect"].centerx - quadro.get_width() // 2,
+            jogador["rect"].bottom - quadro.get_height(),
+        ))
 
         desenhar_texto(
             tela, fonte,
@@ -457,7 +473,10 @@ def executar_jogo():
             20, 15, BRANCO,
         )
         if mensagem and not em_escolha:
-            desenhar_texto(tela, fonte, mensagem, 20, 48, BRANCO)
+            # Mensagem longa vai para a linha de baixo, em vez de sair da tela
+            linhas = quebrar_texto(mensagem, LARGURA_TELA - 40, lambda t: fonte.size(t)[0])
+            for n, linha in enumerate(linhas[:2]):
+                desenhar_texto(tela, fonte, linha, 20, 48 + n * 24, BRANCO)
 
         if em_escolha:
             escolha = ESCOLHAS[indice]
