@@ -45,18 +45,47 @@ def desenhar_texto(tela, fonte, texto, x, y, cor=BRANCO):
 
 
 def carregar_imagem(nome, altura):
-    """Carrega um PNG de assets/imagens e ajusta para a altura pedida.
+    """Carrega uma imagem de assets/imagens e ajusta para a altura pedida.
 
     Args:
         nome (str): nome do arquivo, por exemplo "estudante.png".
         altura (int): altura final em pixels (a largura mantém a proporção).
 
     Returns:
-        pygame.Surface: imagem pronta para desenhar, com fundo transparente.
+        pygame.Surface: imagem pronta para desenhar, com transparência quando houver.
     """
-    imagem = pygame.image.load(os.path.join(PASTA_IMAGENS, nome)).convert_alpha()
+    caminho = os.path.join(PASTA_IMAGENS, nome)
+    superficie = pygame.image.load(caminho)
+    if nome.lower().endswith(".png") or superficie.get_alpha() is not None:
+        imagem = superficie.convert_alpha()
+    else:
+        imagem = superficie.convert()
     largura = round(imagem.get_width() * altura / imagem.get_height())
     return pygame.transform.smoothscale(imagem, (largura, altura))
+
+
+def carregar_cenario(largura, altura):
+    """Carrega o cenário da sala de aula em assets/imagens, com fallback."""
+    for nome in ("cenario.png", "cenario.jpg"):
+        caminho = os.path.join(PASTA_IMAGENS, nome)
+        if os.path.exists(caminho):
+            superficie = pygame.image.load(caminho)
+            if nome.lower().endswith(".png") or superficie.get_alpha() is not None:
+                superficie = superficie.convert_alpha()
+            else:
+                superficie = superficie.convert()
+            return pygame.transform.smoothscale(superficie, (largura, altura))
+    return None
+
+
+def carregar_quadros(nomes, altura, fallback):
+    """Carrega uma lista de quadros de animação; usa fallback se faltar algum."""
+    quadros = []
+    for nome in nomes:
+        caminho = os.path.join(PASTA_IMAGENS, nome)
+        if os.path.exists(caminho):
+            quadros.append(carregar_imagem(nome, altura))
+    return quadros if quadros else [fallback]
 
 
 def executar_jogo():
@@ -70,12 +99,35 @@ def executar_jogo():
     fonte = pygame.font.Font(None, 28)
     rodando = True
 
-    # Imagens do jogo: a estudante e o robô da IA (o robô é o ponto de escolha)
+    cenario = carregar_cenario(LARGURA_TELA, ALTURA_TELA)
+
+    # Faixas semi-transparentes para manter o texto legível sobre o cenário
+    barra_topo = pygame.Surface((LARGURA_TELA, 82), pygame.SRCALPHA)
+    barra_topo.fill((0, 0, 0, 175))
+
+    barra_rodape = pygame.Surface((LARGURA_TELA, 38), pygame.SRCALPHA)
+    barra_rodape.fill((0, 0, 0, 175))
+
+    # Imagens do jogo: a estudante (parada + animação) e o robô da IA
     player_image = carregar_imagem("estudante.png", 100)
     gem_image = carregar_imagem("robo.png", 90)
 
-    # Os dois ficam "no chão" (mesmo y)
-    chao_y = ALTURA_TELA - 200
+    quadros_baixo = carregar_quadros(
+        ["baixo_0.png", "baixo_1.png", "baixo_2.png"], 100, player_image
+    )
+    quadros_cima = carregar_quadros(
+        ["cima_0.png", "cima_1.png"], 100, player_image
+    )
+    quadros_lado_dir = carregar_quadros(
+        ["lado_0.png", "lado_1.png", "lado_2.png", "lado_3.png"], 100, player_image
+    )
+    quadros_lado_esq = [
+        pygame.transform.flip(quadro, True, False) for quadro in quadros_lado_dir
+    ]
+
+    # Posição no chão da sala de aula e limite superior da área caminhável
+    chao_y = ALTURA_TELA - 165
+    min_y_cenario = int(ALTURA_TELA * 0.45)
 
     jogador = {
         "imagem": player_image,
@@ -84,9 +136,15 @@ def executar_jogo():
     }
     gema = {
         "imagem": gem_image,
-        "rect": gem_image.get_rect(topleft=(int(LARGURA_TELA * ESCOLHAS[0]["x_rel"]), chao_y)),
+        "rect": gem_image.get_rect(
+            topleft=(int(LARGURA_TELA * ESCOLHAS[0]["x_rel"]), chao_y)
+        ),
     }
-    olhando_esquerda = False  # vira True quando a estudante anda para a esquerda
+
+    direcao = "baixo"       # "baixo", "cima", "esquerda" ou "direita"
+    movendo = False
+    tempo_anim = 0.0
+    indice_quadro = 0
 
     velocidade = 5
 
@@ -102,7 +160,7 @@ def executar_jogo():
     novo_recorde = False
 
     while rodando:
-        relogio.tick(FPS)
+        dt = relogio.tick(FPS) / 1000.0
         fim = indice >= len(ESCOLHAS)
         perto = verificar_colisao(jogador["rect"], gema["rect"])
 
@@ -136,7 +194,9 @@ def executar_jogo():
                     pontuacao = None
                     novo_recorde = False
                     jogador["rect"].topleft = (100, chao_y)
-                    olhando_esquerda = False
+                    direcao = "baixo"
+                    movendo = False
+                    indice_quadro = 0
                     gema["rect"].x = int(LARGURA_TELA * ESCOLHAS[0]["x_rel"])
 
         # Quando a última situação é resolvida, calcula a pontuação e salva o recorde
@@ -154,38 +214,67 @@ def executar_jogo():
         # Movimento nas 4 direções (apertando duas teclas, anda na diagonal),
         # e só quando o painel está fechado
         teclas = pygame.key.get_pressed()
+        dx = 0
+        dy = 0
         if not em_escolha and not fim:
             if teclas[pygame.K_LEFT]:
-                jogador["rect"].x -= velocidade
-                olhando_esquerda = True
+                dx -= velocidade
             if teclas[pygame.K_RIGHT]:
-                jogador["rect"].x += velocidade
-                olhando_esquerda = False
+                dx += velocidade
             if teclas[pygame.K_UP]:
-                jogador["rect"].y -= velocidade
+                dy -= velocidade
             if teclas[pygame.K_DOWN]:
-                jogador["rect"].y += velocidade
+                dy += velocidade
 
-        # Mantém o jogador dentro da tela
+        movendo = (dx != 0 or dy != 0)
+        if dx < 0:
+            direcao = "esquerda"
+        elif dx > 0:
+            direcao = "direita"
+        elif dy < 0:
+            direcao = "cima"
+        elif dy > 0:
+            direcao = "baixo"
+
+        jogador["rect"].x += dx
+        jogador["rect"].y += dy
+
+        # Mantém o jogador dentro da área caminhável da sala
         jogador["rect"].x = limitar_valor(
             jogador["rect"].x, 0, LARGURA_TELA - jogador["rect"].width
         )
         jogador["rect"].y = limitar_valor(
-            jogador["rect"].y, 0, ALTURA_TELA - jogador["rect"].height
+            jogador["rect"].y, min_y_cenario, ALTURA_TELA - jogador["rect"].height
         )
+
+        # Atualiza o quadro de animação quando está andando
+        if movendo:
+            tempo_anim += dt
+            if tempo_anim >= 0.14:
+                tempo_anim = 0.0
+                indice_quadro += 1
+        else:
+            tempo_anim = 0.0
+            indice_quadro = 0
 
         pygame.display.set_caption(
             f"{TITULO_JOGO} | Nota: {estado['nota']} | Conhecimento: {estado['conhecimento']}"
         )
 
         # ---------- Desenho ----------
-        tela.fill(CINZA)
+        if cenario is not None:
+            tela.blit(cenario, (0, 0))
+        else:
+            tela.fill(CINZA)
+
+        tela.blit(barra_topo, (0, 0))
 
         if not fim:
+            tela.blit(barra_rodape, (0, ALTURA_TELA - 38))
             desenhar_texto(
                 tela, fonte,
                 f"Setas: andar   ENTER: decidir   ESC: sair   |   Situação {min(indice + 1, len(ESCOLHAS))} de {len(ESCOLHAS)}",
-                20, ALTURA_TELA - 30, PRETO,
+                20, ALTURA_TELA - 30, BRANCO,
             )
             # O robô flutua devagar para cima e para baixo (só visual)
             flutuar = int(5 * math.sin(pygame.time.get_ticks() / 300))
@@ -193,18 +282,32 @@ def executar_jogo():
             if perto and not em_escolha:
                 desenhar_texto(
                     tela, fonte, "ENTER para decidir",
-                    gema["rect"].x - 40, gema["rect"].y - 30, PRETO,
+                    gema["rect"].x - 40, gema["rect"].y - 30, BRANCO,
                 )
-        imagem_jogador = jogador["imagem_esq"] if olhando_esquerda else jogador["imagem"]
+
+        if direcao == "cima":
+            lista_quadros = quadros_cima
+        elif direcao == "direita":
+            lista_quadros = quadros_lado_dir
+        elif direcao == "esquerda":
+            lista_quadros = quadros_lado_esq
+        else:
+            lista_quadros = quadros_baixo
+
+        if movendo:
+            imagem_jogador = lista_quadros[indice_quadro % len(lista_quadros)]
+        else:
+            imagem_jogador = lista_quadros[0]
+
         tela.blit(imagem_jogador, jogador["rect"])
 
         desenhar_texto(
             tela, fonte,
             f"Nota: {estado['nota']}   Conhecimento: {estado['conhecimento']}   Recorde: {recorde}",
-            20, 15, PRETO,
+            20, 15, BRANCO,
         )
         if mensagem and not em_escolha:
-            desenhar_texto(tela, fonte, mensagem, 20, 50, PRETO)
+            desenhar_texto(tela, fonte, mensagem, 20, 48, BRANCO)
 
         if em_escolha:
             escolha = ESCOLHAS[indice]
