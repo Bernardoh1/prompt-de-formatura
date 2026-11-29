@@ -29,3 +29,35 @@ def test_texto_vazio_devolve_lista_vazia():
 
 def test_palavra_maior_que_o_limite_fica_sozinha():
     assert quebrar_texto("supercalifragilistico oi", 50, medir) == ["supercalifragilistico", "oi"]
+
+
+# ---------- montar_linhas_painel ----------
+
+from src.texto import montar_linhas_painel
+
+
+def test_painel_com_textos_curtos_mantem_o_layout_original():
+    linhas, altura = montar_linhas_painel("Situação", ["a", "b", "c"], 500, medir)
+    assert [y for _, y in linhas] == [110, 160, 200, 240]
+    assert linhas[1][0] == "1 - a"
+    assert altura == 220
+
+
+def test_painel_quebra_situacao_e_opcoes_longas():
+    longa = "texto muito longo " * 6
+    linhas, altura = montar_linhas_painel(longa, [longa, "b", "c"], 300, medir)
+    assert all(medir(texto) <= 300 for texto, _ in linhas)
+    assert altura > 220
+
+
+def test_painel_nao_perde_nenhuma_opcao():
+    linhas, _ = montar_linhas_painel("s", ["um dois três", "quatro", "cinco"], 80, medir)
+    textos = " ".join(t for t, _ in linhas)
+    for numero in ("1 -", "2 -", "3 -"):
+        assert numero in textos
+
+
+def test_linhas_do_painel_ficam_em_ordem_crescente_de_y():
+    linhas, _ = montar_linhas_painel("situação longa " * 5, ["opção longa " * 4] * 3, 200, medir)
+    ys = [y for _, y in linhas]
+    assert ys == sorted(ys) and len(set(ys)) == len(ys)
