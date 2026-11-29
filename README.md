@@ -121,12 +121,11 @@ Os testes cobrem as regras das escolhas e dos finais, a pontuação e o recorde,
 
 * **Pygame**: biblioteca usada para a janela, o desenho e os controles do jogo.
 * **Template da disciplina** (ICEI PUC Minas): estrutura inicial de pastas e arquivos, e spritesheet em `assets/imagens/spritesheet.bmp`, que não é mais usado pelo jogo atual.
-* **Imagens da estudante, do robô da IA e do livro** (`assets/imagens/`): geradas com o Gemini (Google) a partir de prompts do autor, depois recortadas e com o fundo removido por código.
+* **Imagens da estudante, do robô da IA, livro e cenário** (`assets/imagens/`): geradas com o Gemini (Google) a partir de prompts do autor, depois recortadas e com o fundo removido por código.
 * **Efeitos sonoros** (`assets/sons/`), do [Freesound](https://freesound.org), todos sob a licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
   * `complete_level.wav`: "Level complete (Pixel SFX Free)", de heyheytheree. https://freesound.org/people/heyheytheree/sounds/871901/
   * `escolha.wav`: "Select (Dialogue Blips Free)", de heyheytheree. https://freesound.org/people/heyheytheree/sounds/873081/
   * `livro.wav`: "SFX_Pickup_59.wav", de jalastram. https://freesound.org/people/jalastram/sounds/386586/
-* **Cenário da sala de aula** (`assets/imagens/`): [informar a origem e a licença].
 
 ## Decisões técnicas
 
