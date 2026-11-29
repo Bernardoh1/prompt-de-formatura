@@ -27,7 +27,7 @@ from src.recorde import (
     ler_recorde,
     salvar_recorde,
 )
-from src.texto import quebrar_texto
+from src.texto import montar_linhas_painel, quebrar_texto
 
 BRANCO = (255, 255, 255)
 PRETO = (0, 0, 0)
@@ -53,6 +53,10 @@ DURACAO_DESTAQUE = 0.35
 
 # Tamanho da estudante: o mesmo multiplicador para todos os quadros (mantém a proporção)
 ESCALA_ESTUDANTE = 1.15
+
+# Faixas seguras para manter o HUD legível e os itens na área de circulação
+ALTURA_BARRA_TOPO = 100
+ALTURA_BARRA_RODAPE = 38
 
 
 def desenhar_texto(tela, fonte, texto, x, y, cor=BRANCO):
@@ -177,33 +181,54 @@ def criar_livro_fallback(tamanho=36):
     return superficie
 
 
+def posicionar_robo(robo_rect, escolha, chao_y, min_y, max_y):
+    """Posiciona o robô com margem lateral e dentro da área caminhável da sala."""
+    margem_x = 90
+    x_ideal = int(LARGURA_TELA * escolha.get("x_rel", 0.5))
+    x_seguro = limitar_valor(
+        x_ideal, margem_x, max(margem_x + 1, LARGURA_TELA - robo_rect.width - margem_x)
+    )
+
+    y_rel = escolha.get("y_rel")
+    if y_rel is not None:
+        y_ideal = int(ALTURA_TELA * y_rel)
+    else:
+        y_ideal = chao_y
+    y_seguro = limitar_valor(
+        y_ideal, min_y, max(min_y + 1, max_y - robo_rect.height)
+    )
+    robo_rect.topleft = (x_seguro, y_seguro)
+
+
 def gerar_livros(quantidade, imagem_livro, min_y, max_y, rects_evitar=None):
-    """Gera novos livros coletáveis dentro da área caminhável da sala."""
-    evitar = rects_evitar or []
+    """Gera novos livros coletáveis dentro da área caminhável, sem sobrepor outros itens."""
+    evitar = list(rects_evitar or [])
     livros_novos = []
     largura_livro = imagem_livro.get_width()
     altura_livro = imagem_livro.get_height()
-    min_x = 40
-    max_x = max(min_x + 1, LARGURA_TELA - largura_livro - 40)
-    max_y_seguro = max(min_y + 1, max_y - altura_livro)
+    min_x = 70
+    max_x = max(min_x + 1, LARGURA_TELA - largura_livro - 70)
+    min_y_seguro = max(min_y, ALTURA_BARRA_TOPO + 24)
+    max_y_seguro = max(min_y_seguro + 1, max_y - altura_livro - 12)
 
     for _ in range(quantidade):
         rect_escolhido = None
-        for _ in range(25):
+        for _ in range(35):
             x = random.randint(min_x, max_x)
-            y = random.randint(min_y, max_y_seguro)
+            y = random.randint(min_y_seguro, max_y_seguro)
             candidato = pygame.Rect(x, y, largura_livro, altura_livro)
-            if not any(candidato.colliderect(r.inflate(24, 24)) for r in evitar):
+            if not any(candidato.colliderect(r.inflate(36, 36)) for r in evitar):
                 rect_escolhido = candidato
                 break
         if rect_escolhido is None:
             rect_escolhido = pygame.Rect(
                 random.randint(min_x, max_x),
-                random.randint(min_y, max_y_seguro),
+                random.randint(min_y_seguro, max_y_seguro),
                 largura_livro,
                 altura_livro,
             )
         livros_novos.append({"rect": rect_escolhido, "coletado": False})
+        evitar.append(rect_escolhido)
     return livros_novos
 
 
@@ -229,10 +254,10 @@ def executar_jogo():
     cenario = carregar_cenario(LARGURA_TELA, ALTURA_TELA)
 
     # Faixas semi-transparentes para manter o texto legível sobre o cenário
-    barra_topo = pygame.Surface((LARGURA_TELA, 100), pygame.SRCALPHA)
+    barra_topo = pygame.Surface((LARGURA_TELA, ALTURA_BARRA_TOPO), pygame.SRCALPHA)
     barra_topo.fill((0, 0, 0, 175))
 
-    barra_rodape = pygame.Surface((LARGURA_TELA, 38), pygame.SRCALPHA)
+    barra_rodape = pygame.Surface((LARGURA_TELA, ALTURA_BARRA_RODAPE), pygame.SRCALPHA)
     barra_rodape.fill((0, 0, 0, 175))
 
     # Imagens do jogo: a estudante (quadros por direção), o robô da IA e o livro
@@ -243,23 +268,23 @@ def executar_jogo():
     gem_image = carregar_imagem("robo.png", 90)
     livro_image = carregar_imagem_opcional("livro.png", 38) or criar_livro_fallback(38)
 
-    # Posição no chão da sala de aula e limite superior da área caminhável
+    # Posição no chão da sala de aula e limites da área caminhável
     chao_y = ALTURA_TELA - 165
-    min_y_cenario = int(ALTURA_TELA * 0.45)
-    max_y_livros = ALTURA_TELA - 45
+    min_y_cenario = max(ALTURA_BARRA_TOPO + 20, int(ALTURA_TELA * 0.45))
+    max_y_area = ALTURA_TELA - ALTURA_BARRA_RODAPE - 10
 
-    jogador = {"rect": quadros["baixo"][0].get_rect(topleft=(100, chao_y))}
+    jogador = {"rect": quadros["baixo"][0].get_rect(topleft=(110, chao_y))}
     gema = {
         "imagem": gem_image,
-        "rect": gem_image.get_rect(
-            topleft=(int(LARGURA_TELA * ESCOLHAS[0]["x_rel"]), chao_y)
-        ),
+        "rect": gem_image.get_rect(),
     }
+    posicionar_robo(gema["rect"], ESCOLHAS[0], chao_y, min_y_cenario, max_y_area)
+
     livros = gerar_livros(
         LIVROS_INICIAIS,
         livro_image,
         min_y_cenario,
-        max_y_livros,
+        max_y_area,
         [jogador["rect"], gema["rect"]],
     )
     pontos_livros = 0
@@ -312,14 +337,19 @@ def executar_jogo():
                     em_escolha = False
                     indice += 1
                     if indice < len(ESCOLHAS):
-                        gema["rect"].x = int(LARGURA_TELA * ESCOLHAS[indice]["x_rel"])
+                        posicionar_robo(
+                            gema["rect"], ESCOLHAS[indice], chao_y, min_y_cenario, max_y_area
+                        )
+                        rects_ativos = [jogador["rect"], gema["rect"]] + [
+                            l["rect"] for l in livros if not l["coletado"]
+                        ]
                         livros.extend(
                             gerar_livros(
                                 LIVROS_POR_ESCOLHA,
                                 livro_image,
                                 min_y_cenario,
-                                max_y_livros,
-                                [jogador["rect"], gema["rect"]],
+                                max_y_area,
+                                rects_ativos,
                             )
                         )
                         mensagem = f"{mensagem}  |  +{LIVROS_POR_ESCOLHA} livros surgiram na sala!"
@@ -339,15 +369,17 @@ def executar_jogo():
                     pontos_livros = 0
                     livros_coletados = 0
                     tempo_destaque = 0.0
-                    jogador["rect"].topleft = (100, chao_y)
+                    jogador["rect"].topleft = (110, chao_y)
                     direcao = "baixo"
                     movendo = False
-                    gema["rect"].x = int(LARGURA_TELA * ESCOLHAS[0]["x_rel"])
+                    posicionar_robo(
+                        gema["rect"], ESCOLHAS[0], chao_y, min_y_cenario, max_y_area
+                    )
                     livros = gerar_livros(
                         LIVROS_INICIAIS,
                         livro_image,
                         min_y_cenario,
-                        max_y_livros,
+                        max_y_area,
                         [jogador["rect"], gema["rect"]],
                     )
 
@@ -399,7 +431,7 @@ def executar_jogo():
             jogador["rect"].x, 0, LARGURA_TELA - jogador["rect"].width
         )
         jogador["rect"].y = limitar_valor(
-            jogador["rect"].y, min_y_cenario, ALTURA_TELA - jogador["rect"].height
+            jogador["rect"].y, min_y_cenario, max_y_area - jogador["rect"].height
         )
 
         # Coleta de livros quando a estudante encosta neles
@@ -438,7 +470,7 @@ def executar_jogo():
                 if not livro["coletado"]:
                     tela.blit(livro_image, livro["rect"])
 
-            tela.blit(barra_rodape, (0, ALTURA_TELA - 38))
+            tela.blit(barra_rodape, (0, ALTURA_TELA - ALTURA_BARRA_RODAPE))
             desenhar_texto(
                 tela, fonte,
                 f"Setas: andar   ENTER: decidir   ESC: sair   |   Situação {min(indice + 1, len(ESCOLHAS))} de {len(ESCOLHAS)}",
@@ -480,10 +512,14 @@ def executar_jogo():
 
         if em_escolha:
             escolha = ESCOLHAS[indice]
-            pygame.draw.rect(tela, PRETO, (40, 90, LARGURA_TELA - 80, 220))
-            desenhar_texto(tela, fonte, escolha["texto"], 60, 110)
-            for i, opcao in enumerate(escolha["opcoes"]):
-                desenhar_texto(tela, fonte, f"{i + 1} - {opcao}", 60, 160 + i * 40)
+            # Textos longos quebram em mais linhas, e o painel cresce para caber
+            linhas_painel, altura_painel = montar_linhas_painel(
+                escolha["texto"], escolha["opcoes"],
+                LARGURA_TELA - 120, lambda t: fonte.size(t)[0],
+            )
+            pygame.draw.rect(tela, PRETO, (40, 90, LARGURA_TELA - 80, altura_painel))
+            for texto_linha, y_linha in linhas_painel:
+                desenhar_texto(tela, fonte, texto_linha, 60, y_linha)
 
         if fim:
             pygame.draw.rect(tela, PRETO, (40, 90, LARGURA_TELA - 80, 295))
