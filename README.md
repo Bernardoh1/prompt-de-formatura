@@ -9,11 +9,7 @@ Tema: **Inteligência Artificial no Cotidiano: Aplicações e Uso Responsável**
 
 ## Descrição do jogo
 
-Jogo 2D visto de cima, inspirado no jogo mobile "A Vida é um Jogo" (escolhas que definem o desfecho), mas passado só na fase da faculdade. O jogador controla uma estudante que anda por uma sala de aula. Pelo cenário há **livros** para coletar e um **robô** que representa a IA. Quando a estudante chega perto do robô, surge uma situação do dia a dia universitário, e o jogador decide como agir:
-
-1. **Não usar IA** (fazer sozinho);
-2. **Usar a IA e conferir** a resposta;
-3. **Usar a resposta da IA sem conferir**.
+Jogo 2D visto de cima, inspirado no jogo mobile "A Vida é um Jogo" (escolhas que definem o desfecho), mas passado só na fase da faculdade. O jogador controla uma estudante que anda por uma sala de aula. Pelo cenário há **livros** para coletar e um **robô** que representa a IA. Quando a estudante chega perto do robô, surge uma situação do dia a dia universitário, com três opções de como agir, e o jogador escolhe uma delas.
 
 Algumas respostas da IA parecem corretas, mas estão erradas, inventadas ou incompletas, e o jogador não é avisado. Quem confia cegamente ganha nota rápido, mas aumenta um indicador **escondido** de dependência da IA. Só no final, a tela mostra esse indicador, e ele define o desfecho da personagem.
 
@@ -27,12 +23,12 @@ Chegar à formatura com o melhor desempenho possível, equilibrando nota e apren
 * A estudante começa com **nota 70**, conhecimento 0 e dependência da IA 0.
 * Efeito de cada opção:
 
-| Opção | Nota | Conhecimento | Dependência da IA |
+| Tipo de opção | Nota | Conhecimento | Dependência da IA |
 |---|---|---|---|
-| 1. Não usar IA | +5 | +3 | 0 |
-| 2. Usar a IA e conferir | +8 | +3 | 0 |
-| 3. Usar sem conferir, e a IA **errou** | −10 | 0 | +2 |
-| 3. Usar sem conferir, e a IA **acertou** | +10 | 0 | +2 |
+| Resolver por conta própria | +5 | +3 | 0 |
+| Usar a IA e conferir o resultado | +8 | +3 | 0 |
+| Usar a IA sem conferir, e ela **errou** | −10 | 0 | +2 |
+| Usar a IA sem conferir, e ela **acertou** | +10 | 0 | +2 |
 
 * A nota fica sempre entre 0 e 100. A dependência da IA **não aparece** durante o jogo.
 * **Livros:** 3 livros aparecem no início e 2 novos surgem depois de cada escolha. Cada livro coletado dá +1 de conhecimento e +10 pontos.
@@ -61,13 +57,13 @@ O tema muda as regras do jogo, e não só o visual:
 
 | Situação | Aspecto trabalhado |
 |---|---|
-| Trabalho de cálculo | Respostas erradas apresentadas com confiança |
-| Fontes para um seminário | Fontes inventadas pela IA |
-| Resumo de um capítulo | Importância de comparar com o material original |
-| Foto de enchente viralizando | Conteúdo falso ou manipulado |
-| Estágio indicado pela IA | Vieses e limites das recomendações |
-| App de estudos pedindo contatos | Privacidade e dados pessoais |
-| Introdução de TCC com citações | Autoria, plágio e citações inventadas |
+| Lista de cálculo para amanhã e uma integral travada | Respostas erradas apresentadas com confiança |
+| Referências para um trabalho em grupo | Referências e links inventados pela IA |
+| Prova sobre um capítulo longo | Comparar o resumo da IA com o material original |
+| Post com suposta imagem real no grupo da turma | Conteúdo falso ou manipulado |
+| Vagas de estágio de uma única área | Vieses e limites das recomendações |
+| Assistente de estudos que pede acesso total a arquivos e contatos | Privacidade e permissões |
+| TCC com citações prontas geradas pela IA | Autoria, plágio e citações inventadas |
 
 A IA do jogo é **simulada** com condicionais, listas e dicionários, sem uso de modelos reais.
 
@@ -82,7 +78,7 @@ src/
   funcoes.py           regras do jogo: aplicar escolha, calcular final, colisão
   recorde.py           pontuação final e leitura/gravação do recorde
   animacao.py          escolha do quadro de animação da estudante
-  texto.py             quebra de mensagens longas em linhas
+  texto.py             quebra de mensagens e do painel de escolha em linhas
 assets/
   imagens/             estudante (quadros por direção), robô, livro e cenário
   sons/                efeitos sonoros (opcionais)
